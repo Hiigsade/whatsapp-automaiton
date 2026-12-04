@@ -175,7 +175,7 @@ app.post('/webhook', async (req, res) => {
   }
 });
 
-// Helper function to call Gemini AI with conversation memory and retry
+// Helper function to call Gemini AI with conversation memory and automatic fallback
 async function getGeminiReply(userId, userMessage) {
   let history = conversations.get(userId) || [];
 
@@ -190,10 +190,13 @@ async function getGeminiReply(userId, userMessage) {
     history = history.slice(-8);
   }
 
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  // Try Gemini 3.8 Flash first for best Somali quality, fall back to 3.5 Flash Lite if busy
+  const modelsToTry = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+
+  for (const modelName of modelsToTry) {
     try {
       const response = await ai.models.generateContent({
-        model: 'gemini-3.5-flash-lite',
+        model: modelName,
         contents: history,
         config: {
           systemInstruction: SYSTEM_INSTRUCTION,
@@ -217,10 +220,7 @@ async function getGeminiReply(userId, userMessage) {
 
       return replyText;
     } catch (error) {
-      console.error(`❌ Gemini API Error (attempt ${attempt}):`, error.message);
-      if (attempt < 2) {
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-      }
+      console.error(`❌ Gemini API Error (${modelName}):`, error.message);
     }
   }
 
